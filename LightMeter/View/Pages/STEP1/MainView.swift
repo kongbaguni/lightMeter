@@ -57,7 +57,9 @@ struct MainView: View {
         ) {
             MenuView()
         } detail: {
-            main
+            NavigationStack {
+                main
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { output in
             WidgetCenter.shared.reloadTimelines(ofKind: "widget")

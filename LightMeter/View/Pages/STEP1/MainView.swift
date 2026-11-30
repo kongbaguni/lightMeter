@@ -9,7 +9,9 @@ import SwiftUI
 import WidgetKit
 
 struct MainView: View {
-    @AppStorage("mainTabIdx") var tabIdx: Int = 0
+    @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    @State private var preferredColumn: NavigationSplitViewColumn = .sidebar
+    
 
     var setting: some View {
         NavigationLink {
@@ -45,47 +47,17 @@ struct MainView: View {
 
 
     var main: some View {
-        VStack {
-            switch tabIdx {
-            case 0:
-                NormalModeView()
-            case 1:
-                FlashModeView()
-            case 2:
-                RangeModeView()
-            default:
-                EmptyView()
-            }
-            sidebar
-        }
+        NormalModeView()
     }
 
-    var sidebar : some View {
-        HStack {
-            Spacer()
-            makeButton(isCurrent: tabIdx==0, image: "camera.aperture", text: "camera") {
-                tabIdx = 0
-            }
-
-            makeButton(isCurrent: tabIdx==1, image: "bolt.fill", text: "bolt") {
-                tabIdx = 1
-            }
-
-            makeButton(isCurrent: tabIdx==2, image: "ruler.fill", text: "ruler") {
-                tabIdx = 2
-            }
-
-
-            Spacer()
-            setting
-        }
-
-    }
     var body: some View {
-        NavigationSplitView {
-            main
+        NavigationSplitView(
+                    columnVisibility: $columnVisibility,
+                    preferredCompactColumn: $preferredColumn
+        ) {
+            MenuView()
         } detail: {
-            PlaceHolderView()
+            main
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { output in
             WidgetCenter.shared.reloadTimelines(ofKind: "widget")

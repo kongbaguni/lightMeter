@@ -63,10 +63,8 @@ struct NormalModeView: View {
                     }
                     .padding(.bottom, 20)
                     
-#if !targetEnvironment(simulator)
                     NativeAdView()
                         .padding(.bottom, .safeAreaInsetBottom)
-#endif
                     
                 }
             } else {
@@ -77,11 +75,9 @@ struct NormalModeView: View {
                             Spacer()
                             LightMetterIndicatorView(ev: lightMetterValue, settingEv: controlerEv, padding: 20)
                                 
-                        }
-#if !targetEnvironment(simulator)
+                        }.frame(width: 300)
                         NativeAdView()
                             .padding(.bottom, .safeAreaInsetBottom)
-#endif
                     }
                     ScrollView {
                         ControllerView(ev:$controlerEv, cameraEvValue: $lightMetterValue)

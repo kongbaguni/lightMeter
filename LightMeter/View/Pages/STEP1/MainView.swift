@@ -12,7 +12,8 @@ struct MainView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @State private var preferredColumn: NavigationSplitViewColumn = .sidebar
     
-
+    @State private var path = NavigationPath()
+    
     var setting: some View {
         NavigationLink {
             SettingView()
@@ -57,7 +58,7 @@ struct MainView: View {
         ) {
             MenuView()
         } detail: {
-            NavigationStack {
+            NavigationStack (path: $path) {
                 main
             }
         }

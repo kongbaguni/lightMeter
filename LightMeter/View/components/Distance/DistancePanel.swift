@@ -26,8 +26,10 @@ struct DistancePanel: View {
     }
     
     var displayText: String {
-        if distance <= 0.05 {
+        if !distance.isFinite {
             return "∞ m"
+        } else if distance < 0.15 {
+            return "0.0m"
         } else {
             return String(format: "%.2f m", distance)
         }

@@ -121,8 +121,9 @@ extension LiDARView.Coordinator {
         if let result = arView.raycast(from: point, allowing: .estimatedPlane, alignment: .any).first {
             let cam = frame.camera.transform.columns.3
             let hit = result.worldTransform.columns.3
+            let cameraPosition = SIMD3<Float>(cam.x, cam.y, cam.z)
             let d = simd_length(SIMD3<Float>(hit.x - cam.x, hit.y - cam.y, hit.z - cam.z))
-            setDistanceAnchor(at: result.worldTransform, distance: d)
+            setDistanceAnchor(at: result.worldTransform, cameraPosition: cameraPosition, distance: d)
             DispatchQueue.main.async {
                 self.parent.distance = d
                 withAnimation(.easeOut(duration: 0.18)) {
@@ -132,7 +133,7 @@ extension LiDARView.Coordinator {
         }
     }
 
-    func setDistanceAnchor(at transform: simd_float4x4, distance: Float) {
+    func setDistanceAnchor(at transform: simd_float4x4, cameraPosition: SIMD3<Float>, distance: Float) {
         guard let arView else { return }
 
         if let distanceAnchor {
@@ -140,6 +141,8 @@ extension LiDARView.Coordinator {
         }
 
         let anchor = AnchorEntity(world: transform)
+        addMeasuringTape(to: anchor, transform: transform, cameraPosition: cameraPosition)
+
         let label = Entity()
         label.components.set(BillboardComponent())
         label.position.y = 0.12
@@ -150,6 +153,48 @@ extension LiDARView.Coordinator {
         measuredDistance = distance
         arView.scene.addAnchor(anchor)
         updateDistanceLabel()
+    }
+
+    private func addMeasuringTape(to anchor: AnchorEntity, transform: simd_float4x4, cameraPosition: SIMD3<Float>) {
+        let cameraInAnchor = simd_inverse(transform) * SIMD4<Float>(cameraPosition, 1)
+        let cameraOffset = SIMD3<Float>(cameraInAnchor.x, cameraInAnchor.y, cameraInAnchor.z)
+        let tapeLength = simd_length(cameraOffset)
+        guard tapeLength > 0 else { return }
+
+        let tape = Entity()
+        tape.position = cameraOffset * 0.5
+        tape.orientation = simd_quatf(
+            from: SIMD3<Float>(0, 1, 0),
+            to: simd_normalize(-cameraOffset)
+        )
+
+        let tapeWidth: Float = 0.03
+        let tapeBody = ModelEntity(
+            mesh: .generateBox(size: SIMD3<Float>(tapeWidth, tapeLength, 0.003)),
+            materials: [UnlitMaterial(color: UIColor.systemYellow)]
+        )
+        tapeBody.position.z = 0.002
+        tape.addChild(tapeBody)
+
+        let interval: Float = tapeLength <= 2 ? 0.1 : tapeLength <= 10 ? 0.25 : max(0.5, tapeLength / 100)
+        let tickCount = Int((tapeLength / interval).rounded(.down))
+        for index in 0...tickCount {
+            let isMajorTick = index.isMultiple(of: 5)
+            let tick = ModelEntity(
+                mesh: .generateBox(
+                    size: SIMD3<Float>(isMajorTick ? tapeWidth * 0.85 : tapeWidth * 0.45, 0.0015, 0.001)
+                ),
+                materials: [UnlitMaterial(color: UIColor.black)]
+            )
+            tick.position = SIMD3<Float>(
+                0,
+                -tapeLength * 0.5 + Float(index) * interval,
+                0.004
+            )
+            tape.addChild(tick)
+        }
+
+        anchor.addChild(tape)
     }
 
     func updateDistanceLabel() {

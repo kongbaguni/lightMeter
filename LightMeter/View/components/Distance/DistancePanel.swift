@@ -8,6 +8,15 @@
 import SwiftUI
 
 struct DistancePanel: View {
+    private func formattedDistance(_ meters: Float, useMeters:Bool) -> String {
+        if useMeters {
+            return String(format: "%.2f m", meters)
+        } else {
+            let feet = meters * 3.28084
+            return String(format: "%.2f ft", feet)
+        }
+    }
+    let useMeters : Bool
     var distance: Float
     
     var body: some View {
@@ -19,7 +28,7 @@ struct DistancePanel: View {
                     RoundedRectangle(cornerRadius: 20)
                 )
             
-            Text(displayText)
+            Text(formattedDistance(distance, useMeters: useMeters))
                 .font(.system(size: 52, weight: .medium, design: .rounded))
                 .foregroundColor(.white)
         }.padding(10)

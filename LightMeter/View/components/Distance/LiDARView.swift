@@ -9,12 +9,12 @@ import ARKit
 import RealityKit
 
 struct LiDARView: UIViewRepresentable {
-    
     @Binding var distance: Float
+    @Binding var tapPoint: CGPoint?
     
     class Coordinator: NSObject, ARSessionDelegate {
-        
         var parent: LiDARView
+        weak var arView: ARView?
         var smoothedDistance: Float = 0
         private var isDistanceUnavailable = false
         
@@ -24,81 +24,30 @@ struct LiDARView: UIViewRepresentable {
 
         private func publishUnavailableDistance() {
             guard !isDistanceUnavailable else { return }
-
+            
             isDistanceUnavailable = true
             smoothedDistance = 0
-
+            
             DispatchQueue.main.async {
                 self.parent.distance = .infinity
             }
         }
         
         func session(_ session: ARSession, didUpdate frame: ARFrame) {
-            
-            guard let depth = frame.sceneDepth else {
-                publishUnavailableDistance()
-                return
-            }
-            
-            let depthMap = depth.depthMap
-            CVPixelBufferLockBaseAddress(depthMap, .readOnly)
-            
-            let width = CVPixelBufferGetWidth(depthMap)
-            let height = CVPixelBufferGetHeight(depthMap)
-            
-            guard let base = CVPixelBufferGetBaseAddress(depthMap) else {
-                CVPixelBufferUnlockBaseAddress(depthMap, .readOnly)
-                return
-            }
-            
-            let buffer = base.assumingMemoryBound(to: Float32.self)
-            
-            let centerX = width / 2
-            let centerY = height / 2
-            let boxSize = 20
-            
-            var sum: Float = 0
-            var count: Float = 0
-            
-            for y in (centerY - boxSize)...(centerY + boxSize) {
-                for x in (centerX - boxSize)...(centerX + boxSize) {
-                    
-                    let index = y * width + x
-                    let value = buffer[index]
-                    
-                    if value.isFinite && value > 0.05 {
-                        if value < 8 {
-                            sum += value
-                            count += 1
-                        }
-                    }
-                }
-            }
-            
-            CVPixelBufferUnlockBaseAddress(depthMap, .readOnly)
-            
-            guard count > 0 else {
-                publishUnavailableDistance()
-                return
-            }
-
-            isDistanceUnavailable = false
-            
-            let average = sum / count
-            
-            // 근거리 깊이값의 노이즈를 줄이기 위해 작은 변화는 무시하고 더 천천히 보정합니다.
-            if smoothedDistance == 0 {
-                smoothedDistance = average
-            } else if average < 0.3 && abs(average - smoothedDistance) < 0.01 {
-                return
-            } else {
-                let smoothingFactor: Float = average < 0.3 ? 0.08 : 0.2
-                smoothedDistance += (average - smoothedDistance) * smoothingFactor
-            }
-            
-            DispatchQueue.main.async {
-                self.parent.distance = self.smoothedDistance
-            }
+            // Do not update distance here to avoid mismatch with the pointer.
+            // We only update distance when the user taps a point (handleTap).
+        }
+        
+        @objc func handleTapGesture(_ sender: UITapGestureRecognizer) {
+            guard let arView = arView else { return }
+            let point = sender.location(in: arView)
+            handleTap(at: point)
+        }
+        
+        @objc func handlePanGesture(_ sender: UIPanGestureRecognizer) {
+            guard let arView = arView else { return }
+            let point = sender.location(in: arView)
+            handleTap(at: point)
         }
     }
     
@@ -108,21 +57,69 @@ struct LiDARView: UIViewRepresentable {
     
     func makeUIView(context: Context) -> ARView {
         let arView = ARView(frame: .zero)
+        context.coordinator.arView = arView
         arView.session.delegate = context.coordinator
-        
+
+        var options: ARWorldTrackingConfiguration.SceneReconstruction = []
+        if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
+            options.insert(.mesh)
+        }
+
         let config = ARWorldTrackingConfiguration()
-        
+        config.planeDetection = [.horizontal, .vertical]
+        if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
+            config.sceneReconstruction = options
+        }
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
             config.frameSemantics.insert(.sceneDepth)
         }
+        config.environmentTexturing = .automatic
+
+        if arView.environment.sceneUnderstanding.options.contains(.occlusion) == false {
+            arView.environment.sceneUnderstanding.options.insert(.occlusion)
+        }
+
+        let coaching = ARCoachingOverlayView()
+        coaching.session = arView.session
+        coaching.goal = .anyPlane
+        coaching.activatesAutomatically = true
+        coaching.translatesAutoresizingMaskIntoConstraints = false
+        arView.addSubview(coaching)
+        NSLayoutConstraint.activate([
+            coaching.leadingAnchor.constraint(equalTo: arView.leadingAnchor),
+            coaching.trailingAnchor.constraint(equalTo: arView.trailingAnchor),
+            coaching.topAnchor.constraint(equalTo: arView.topAnchor),
+            coaching.bottomAnchor.constraint(equalTo: arView.bottomAnchor)
+        ])
         
-        config.environmentTexturing = .none
-        config.planeDetection = []
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTapGesture(_:)))
+        arView.addGestureRecognizer(tap)
+        tap.cancelsTouchesInView = false
         
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePanGesture(_:)))
+        pan.maximumNumberOfTouches = 1
+        arView.addGestureRecognizer(pan)
+
         arView.session.run(config)
-        
         return arView
     }
     
     func updateUIView(_ uiView: ARView, context: Context) {}
+}
+
+extension LiDARView.Coordinator {
+    func handleTap(at point: CGPoint) {
+        guard let arView = arView, let frame = arView.session.currentFrame else { return }
+        if let result = arView.raycast(from: point, allowing: .estimatedPlane, alignment: .any).first {
+            let cam = frame.camera.transform.columns.3
+            let hit = result.worldTransform.columns.3
+            let d = simd_length(SIMD3<Float>(hit.x - cam.x, hit.y - cam.y, hit.z - cam.z))
+            DispatchQueue.main.async {
+                self.parent.distance = d
+                withAnimation(.easeOut(duration: 0.18)) {
+                    self.parent.tapPoint = point
+                }
+            }
+        }
+    }
 }

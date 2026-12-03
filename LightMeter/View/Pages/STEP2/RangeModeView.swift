@@ -11,7 +11,7 @@ struct RangeModeView: View {
         GeometryReader { geo in
             let bottomInset = geo.safeAreaInsets.bottom
             ZStack {
-                LiDARView(distance: $distance, tapPoint: $tapPoint)
+                LiDARView(distance: $distance, tapPoint: $tapPoint, useMeters: useMeters)
                     .ignoresSafeArea()
 
 #if !targetEnvironment(simulator)

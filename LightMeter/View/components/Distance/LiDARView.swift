@@ -7,16 +7,21 @@
 import SwiftUI
 import ARKit
 import RealityKit
+import UIKit
 
 struct LiDARView: UIViewRepresentable {
     @Binding var distance: Float
     @Binding var tapPoint: CGPoint?
+    var useMeters: Bool
     
     class Coordinator: NSObject, ARSessionDelegate {
         var parent: LiDARView
         weak var arView: ARView?
         var smoothedDistance: Float = 0
         private var isDistanceUnavailable = false
+        private var distanceAnchor: AnchorEntity?
+        private var distanceLabel: Entity?
+        private var measuredDistance: Float?
         
         init(parent: LiDARView) {
             self.parent = parent
@@ -104,7 +109,10 @@ struct LiDARView: UIViewRepresentable {
         return arView
     }
     
-    func updateUIView(_ uiView: ARView, context: Context) {}
+    func updateUIView(_ uiView: ARView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.updateDistanceLabel()
+    }
 }
 
 extension LiDARView.Coordinator {
@@ -114,6 +122,7 @@ extension LiDARView.Coordinator {
             let cam = frame.camera.transform.columns.3
             let hit = result.worldTransform.columns.3
             let d = simd_length(SIMD3<Float>(hit.x - cam.x, hit.y - cam.y, hit.z - cam.z))
+            setDistanceAnchor(at: result.worldTransform, distance: d)
             DispatchQueue.main.async {
                 self.parent.distance = d
                 withAnimation(.easeOut(duration: 0.18)) {
@@ -121,5 +130,59 @@ extension LiDARView.Coordinator {
                 }
             }
         }
+    }
+
+    func setDistanceAnchor(at transform: simd_float4x4, distance: Float) {
+        guard let arView else { return }
+
+        if let distanceAnchor {
+            arView.scene.removeAnchor(distanceAnchor)
+        }
+
+        let anchor = AnchorEntity(world: transform)
+        let label = Entity()
+        label.components.set(BillboardComponent())
+        label.position.y = 0.12
+        anchor.addChild(label)
+
+        distanceAnchor = anchor
+        distanceLabel = label
+        measuredDistance = distance
+        arView.scene.addAnchor(anchor)
+        updateDistanceLabel()
+    }
+
+    func updateDistanceLabel() {
+        guard let label = distanceLabel, let measuredDistance else { return }
+        label.children.removeAll()
+
+        let text = parent.useMeters
+            ? String(format: "%.2f m", measuredDistance)
+            : String(format: "%.2f ft", measuredDistance * 3.28084)
+        let textMesh = MeshResource.generateText(
+            text,
+            extrusionDepth: 0.001,
+            font: .systemFont(ofSize: 0.07, weight: .semibold),
+            alignment: .center
+        )
+
+        let textEntity = ModelEntity(
+            mesh: textMesh,
+            materials: [UnlitMaterial(color: .white)]
+        )
+        label.addChild(textEntity)
+
+        let textBounds = textEntity.visualBounds(relativeTo: label)
+        textEntity.position = -textBounds.center
+
+        let background = ModelEntity(
+            mesh: .generatePlane(
+                width: textBounds.extents.x + 0.08,
+                height: textBounds.extents.y + 0.04
+            ),
+            materials: [UnlitMaterial(color: UIColor.black.withAlphaComponent(0.7))]
+        )
+        background.position.z = -0.003
+        label.addChild(background)
     }
 }

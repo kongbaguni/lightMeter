@@ -36,24 +36,31 @@ struct FlashModeView : View {
     }
 
     /** 계산된 적정 플래시 밝기 */
-    var rightGN:Double {        
-         let iso = makefilteredISO(iso: isoItem.value) // 필터 스톱 반영된 ISO
-         let d = distanceItem.value * 0.01            // cm -> m
-         let diffuserFix: Double = usediffuser ? 2.0 : 1.0 // 디퓨저가 1스톱 먹는다고 가정하면 ×2
+    var rightGN:Double {
+        // ISO with filter applied
+        let iso = makefilteredISO(iso: isoItem.value)
+        // Convert distance from cm to m
+        let d = distanceItem.value * 0.01
+        // A one-stop loss requires a sqrt(2) increase in guide number.
+        let diffuserStops: Double = usediffuser ? 1.0 : 0.0
+        let diffuserFactor = pow(2.0, diffuserStops / 2.0)
 
-        var apertureEVFix: Double {
-            return apertureItem.value * 0.1
-        }
-        
-         return apertureItem.value
-              * d
-              * sqrt(100.0 / iso)
-              * diffuserFix
-              * apertureEVFix
+        // Standard GN requirement:
+        // requiredGN = fNumber × distance(m) × sqrt(ISO / 100) × 2^(diffuserStops / 2)
+        return apertureItem.value
+            * d
+            * sqrt(iso / 100.0)
+            * diffuserFactor
     }
     
     func makeFlash() {
         flashModel = .init(GN: flashGN, stop: flashLevel, stepInterpolation: .init(rawValue: flashStepInterpolation) ?? .none)
+    }
+    
+    func selectNearestFlashLevel() {
+        guard let match = flashModel?.nearestItem(to: rightGN) else { return }
+        flashItem = match
+        flash = match.value
     }
     
     var toggleUsediffuserView : some View  {
@@ -234,6 +241,7 @@ struct FlashModeView : View {
                 }
             }
         }
+        selectNearestFlashLevel()
     }
     
     func loadData() {
@@ -274,15 +282,24 @@ struct FlashModeView : View {
         }
         .onChange(of: isoItem) { oldValue, newValue in
             iso = newValue.value
+            selectNearestFlashLevel()
         }
         .onChange(of: apertureItem) { oldValue, newValue in
             aperture = newValue.value
+            selectNearestFlashLevel()
         }
         .onChange(of: distanceItem) { oldValue, newValue in
             distance = newValue.value
+            selectNearestFlashLevel()
         }
         .onChange(of: flashItem) { oldValue, newValue in
             flash = newValue.value
+        }
+        .onChange(of: usediffuser) { newValue in
+            selectNearestFlashLevel()
+        }
+        .onChange(of: filterTypeRawValue) { newValue in
+            selectNearestFlashLevel()
         }
         .onReceive(NotificationCenter.default.publisher(for: .lightMetterSettingChanged)) { output in
             loadData()
@@ -297,3 +314,4 @@ struct FlashModeView : View {
         FlashModeView()
     }
 }
+

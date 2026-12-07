@@ -71,15 +71,15 @@ struct FlashSettingView : View {
         })
         .onChange(of: flashGNItem, { oldValue, newValue in
             flashGN = newValue.value
-            NotificationCenter.default.post(name: .lightMetterStatusDidChanged, object: nil)
+            NotificationCenter.default.post(name: .lightMetterSettingChanged, object: nil)
         })
         .onChange(of: flashLevelItem, { oldValue, newValue in
             flashLevel = newValue.value
-            NotificationCenter.default.post(name: .lightMetterStatusDidChanged, object: nil)
+            NotificationCenter.default.post(name: .lightMetterSettingChanged, object: nil)
         })
         .onChange(of: flashStepInterpolationItem) { oldValue, newValue in
             flashStepInterpolation = Int(newValue.value)
-            NotificationCenter.default.post(name: .lightMetterStatusDidChanged, object: nil)
+            NotificationCenter.default.post(name: .lightMetterSettingChanged, object: nil)
         }
         
         

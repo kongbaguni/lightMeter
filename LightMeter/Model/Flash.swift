@@ -29,65 +29,60 @@ struct Flash {
     let GN: Double
     let stop : Int
     let stepInterpolation: FlashStepInterpolation
+
+    func nearestItem(to requiredGN: Double) -> Models.Item? {
+        guard requiredGN.isFinite, requiredGN > 0 else { return nil }
+        return items.min {
+            abs(log2($0.value / requiredGN)) < abs(log2($1.value / requiredGN))
+        }
+    }
+
     var items: [Models.Item] {
-        var value = GN
-        var result: [Models.Item] = [
-            .init(value: GN, title: "Full")
-        ]
-        
-        switch stepInterpolation {
-        case .thirdStep:
-            let dstep = 3.0  // 1스톱을 3등분            
-            for i in 1...stop*3 {
-                // 1/3 스톱 단위 감소
-                value = GN * pow(2, -Double(i) / dstep)
-                
-                // title 계산
-                let fractionTitle: String
-                if i % 3 == 0 {
-                    // 정수 스톱
-                    let denominator = Int(pow(2.0, Double(i/3)))
-                    fractionTitle = "1/\(denominator)"
-                } else {
-                    // 1/3 또는 2/3 스톱 → 분수표기 없음
-                    fractionTitle = ""
-                }
-                
-                result.append(.init(value: value, title: fractionTitle))
-            }
-            
-        case .halfStep:
-            let dstep = Double(2)
-            for i in 1...stop*2 {
-                // 0.5 stop 단위 감소
-                value = GN * pow(2, -Double(i)/dstep)
-                
-                // 분수 형태 title 계산
-                let denominator = pow(2, Double(i/2))
-                let fractionTitle: String
-                if i % 2 == 0 {
-                    // 정수 스톱
-                    fractionTitle = "1/\(Int(denominator))"
-                } else {
-                    // 0.5 스톱 → √2 포함
-                    fractionTitle = ""
-                }
-                
-                result.append(.init(value: value, title: fractionTitle))
-            }
-        case .none:
-            if stop > 20 {
-                return result
-            }
-            var x = 1
-            if stop > 1 {
-                for _ in 0..<stop-1 {
-                    value = value * 0.5
-                    x *= 2
-                    result.append(.init(value: value, title: "1/\(x)"))
-                }
+        // Start with Full
+        var result: [Models.Item] = [ .init(value: GN, title: "1(Full)") ]
+
+        // Helper to compute GN for a given stop delta (in full stops)
+        func gn(atStops s: Double) -> Double {
+            // Each full stop reduces GN by 2^(s/2)
+            return GN / pow(2.0, s / 2.0)
+        }
+
+        // Build by segments: k = 0..<(stop)
+        // Segment k spans from 1/2^k (higher power) to 1/2^(k+1) (lower power)
+        // Our base label is the lower end of the segment: 1/2^(k+1)
+        let maxSegments = max(0, stop)
+
+        for k in 0..<maxSegments {
+            let baseDenom = Int(pow(2.0, Double(k + 1)))
+            let baseTitle = baseDenom == 1 ? "1(Full)" : "1/\(baseDenom)"
+
+            switch stepInterpolation {
+            case .thirdStep:
+                // Order within the segment: base+0.7, base+0.3, base
+                // Convert fractional steps to total stop deltas from Full
+                // k full stops to reach 1/2^k, then add thirds: 2/3, 1/3, 0
+                let s1 = Double(k) + 2.0/3.0 // closer to higher power
+                let s2 = Double(k) + 1.0/3.0 // closer to lower power
+                let s3 = Double(k) + 1.0     // the whole next stop (base)
+
+                result.append(.init(value: gn(atStops: s1), title: "\(baseTitle) + 0.7"))
+                result.append(.init(value: gn(atStops: s2), title: "\(baseTitle) + 0.3"))
+                result.append(.init(value: gn(atStops: s3), title: baseTitle))
+
+            case .halfStep:
+                // Order: base+0.5, base
+                let s1 = Double(k) + 0.5
+                let s2 = Double(k) + 1.0
+                result.append(.init(value: gn(atStops: s1), title: "\(baseTitle) + 0.5"))
+                result.append(.init(value: gn(atStops: s2), title: baseTitle))
+
+            case .none:
+                // Only whole stop at the base
+                let s = Double(k) + 1.0
+                result.append(.init(value: gn(atStops: s), title: baseTitle))
             }
         }
+
         return result
     }
 }
@@ -96,3 +91,4 @@ struct Flash {
     DialView(items: Flash(GN: 15, stop: 6, stepInterpolation: .none).items, currentItem: .constant(.empty))
     
 }
+

@@ -59,10 +59,9 @@ struct Flash {
             switch stepInterpolation {
             case .thirdStep:
                 // Order within the segment: base+0.7, base+0.3, base
-                // Convert fractional steps to total stop deltas from Full
-                // k full stops to reach 1/2^k, then add thirds: 2/3, 1/3, 0
-                let s1 = Double(k) + 2.0/3.0 // closer to higher power
-                let s2 = Double(k) + 1.0/3.0 // closer to lower power
+                // +0.7 is closer to the higher power, so it loses fewer stops.
+                let s1 = Double(k) + 1.0/3.0
+                let s2 = Double(k) + 2.0/3.0
                 let s3 = Double(k) + 1.0     // the whole next stop (base)
 
                 result.append(.init(value: gn(atStops: s1), title: "\(baseTitle) + 0.7"))
